@@ -344,6 +344,10 @@ impl Client {
             .header("Connection", "close")
             .header("User-Agent", headers.get("User-Agent").unwrap_or(GSA_AGENT))
             .header("X-MMe-Client-Info", headers.get("X-Mme-Client-Info").unwrap_or(""));
+        // "0" stands for no serial number, so it is not named here.
+        if let Some(serial) = headers.get("X-Apple-I-SRL-NO").filter(|s| *s != "0") {
+            req = req.header("X-Apple-I-SRL-NO", serial);
+        }
         if password_exchange {
             let (bundle_id, app_name) = if cfg!(target_os = "ios") {
                 ("nz.zheha.poki", "Poki")
@@ -1173,6 +1177,8 @@ mod rate_limit_regressions {
         device_validate: usize,
         sms_validate: usize,
         list_teams: usize,
+        /// The serial number of each GrandSlam request: operation, header, `cpd`.
+        serials: Vec<(String, Option<String>, Option<String>)>,
     }
 
     impl Counts {
@@ -1382,10 +1388,21 @@ mod rate_limit_regressions {
                             assert!(password_exchange || (app.is_none() && bundle.is_none()), "{method} {path}");
                         }
                         match (method, path) {
+                            ("GET", "/anisette/v3/client_info") => (200, "application/json", br#"{"client_info":"test","user_agent":"test"}"#.to_vec()),
+                            ("POST", "/anisette/v3/get_headers") => (
+                                200,
+                                "application/json",
+                                br#"{"result":"Headers","X-Apple-I-MD-M":"mid-1","X-Apple-I-MD":"otp-1","X-Apple-I-MD-RINFO":"17106176"}"#.to_vec(),
+                            ),
                             ("POST", "/grandslam/GsService2") => {
                                 let root: plist::Value = plist::from_bytes(body).unwrap();
                                 let req = dict(&root, "Request").unwrap();
                                 let op = s(req, "o").unwrap_or("");
+                                counts.lock().unwrap().serials.push((
+                                    op.to_string(),
+                                    headers.get("x-apple-i-srl-no").cloned(),
+                                    dict(req, "cpd").and_then(|cpd| s(cpd, "X-Apple-I-SRL-NO")).map(str::to_string),
+                                ));
                                 let srp_srv = srp::TestServer::new(&b.apple_id, &b.password);
                                 match op {
                                     "init" => {
@@ -1690,6 +1707,68 @@ mod rate_limit_regressions {
             assert_eq!(counts.srp_complete, 0);
             assert_eq!(counts.total_codes_sent(), 0);
         }
+    }
+
+    /// A client whose anisette server already provisioned an identity, with this serial number.
+    fn remote_identity_client(mock: &MockGsa, serial: Option<&str>) -> (Client, std::path::PathBuf) {
+        let url = format!("{}/anisette", mock.base_url);
+        let path = crate::apple::anisette::remote::save_test_identity(&url, serial);
+        let mut provider = Provider::new(Source::Remote { url });
+        provider.set_test_fallbacks(Vec::new());
+        (Client::with_endpoints(provider, Endpoints::local(&mock.base_url)).unwrap(), path)
+    }
+
+    #[test]
+    fn grandslam_requests_carry_the_serial_number_of_a_remote_identity() {
+        let (_home_guard, _dir) = crate::paths::test_home();
+        run_in_vault(async {
+            let mock = start_mock_gsa(MockBehavior { require_client_name: true, hsc: 200, au: None, ..Default::default() }).await;
+            let (client, _) = remote_identity_client(&mock, Some(crate::apple::anisette::REMOTE_SERIAL));
+            let mut signer = Signer::for_test(client).unwrap();
+            assert!(signer.sign_in("person@example.com", "correct-horse-battery", true).await.unwrap().is_none());
+            signer.token().await.unwrap();
+
+            let serial = || Some("C02000000000".to_string());
+            let sent = mock.counts.lock().unwrap().serials.clone();
+            assert_eq!(sent, ["init", "complete", "apptokens"].map(|op| (op.to_string(), serial(), serial())));
+        });
+    }
+
+    #[test]
+    fn a_renewal_refused_with_an_outdated_identity_asks_the_person_to_sign_in_and_keeps_everything() {
+        let (_home_guard, _dir) = crate::paths::test_home();
+        run_in_vault(async {
+            let mock = start_mock_gsa(MockBehavior { apptokens_ec: -22406, srp_init_ec: -29004, ..Default::default() }).await;
+            seed_expired_session_with_kept_password();
+            let (client, state) = remote_identity_client(&mock, None);
+            let identity = std::fs::read(&state).unwrap();
+            let mut signer = Signer::for_test(client).unwrap();
+
+            let err = signer.token().await.unwrap_err();
+            assert_eq!(err.to_string(), SESSION_EXPIRED, "the apps offer a sign-in for this sentence");
+            let counts = mock.counts.lock().unwrap().clone();
+            assert_eq!((counts.srp_init, counts.srp_complete, counts.total_codes_sent()), (1, 0, 0));
+            assert_eq!(std::fs::read(&state).unwrap(), identity, "a renewal never replaces the identity");
+            let stored = store::load().unwrap();
+            assert_eq!(stored.password.as_deref(), Some("correct-horse-battery"));
+            assert!(stored.session.is_some() && !stored.needs_reauth);
+        });
+    }
+
+    #[test]
+    fn a_refused_identity_with_a_serial_number_is_neither_retried_nor_replaced() {
+        let (_home_guard, _dir) = crate::paths::test_home();
+        run_in_vault(async {
+            let mock = start_mock_gsa(MockBehavior { srp_init_ec: -29004, ..Default::default() }).await;
+            let (client, state) = remote_identity_client(&mock, Some(crate::apple::anisette::REMOTE_SERIAL));
+            let identity = std::fs::read(&state).unwrap();
+            let mut signer = Signer::for_test(client).unwrap();
+
+            let err = signer.sign_in("person@example.com", "correct-horse-battery", true).await.unwrap_err();
+            assert!(matches!(err, Error::Apple { code: -29004, .. }), "{err}");
+            assert_eq!(mock.counts.lock().unwrap().srp_init, 1);
+            assert_eq!(std::fs::read(&state).unwrap(), identity);
+        });
     }
 
     #[test]

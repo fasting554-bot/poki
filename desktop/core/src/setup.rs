@@ -158,7 +158,10 @@ impl Signer {
                 return Ok(Some(existing.clone()));
             }
         }
-        let outcome = match self.client.sign_in_with_caller(apple_id.trim(), password, caller).await {
+        self.client.anisette().replace_outdated_identity(by_person);
+        let answer = self.client.sign_in_with_caller(apple_id.trim(), password, caller).await;
+        self.client.anisette().replace_outdated_identity(false);
+        let outcome = match answer {
             Ok(o) => o,
             Err(e) => {
                 if gsa::is_rate_limit(&e) {
@@ -357,7 +360,14 @@ impl Signer {
                 let (id, pw) = (session.apple_id.clone(), self.account.password.clone().unwrap());
                 // A sign-in that fails on the way (no network, a 503) leaves the old session and
                 // no guard, so the next call tries again.
-                let outcome = self.background_sign_in(&id, &pw).await?;
+                let outcome = match self.background_sign_in(&id, &pw).await {
+                    // Apple gives a refused identity the same answer every time. The person's next
+                    // sign-in replaces one provisioned without a serial number, so ask for that.
+                    Err(Error::Apple { code: -29004, .. }) if self.client.anisette().identity_outdated() => {
+                        return Err(Error::NeedsPerson(gsa::SESSION_EXPIRED.into()));
+                    }
+                    other => other?,
+                };
                 if rejected {
                     self.account.rejected_resign_in = true;
                     self.persist()?;

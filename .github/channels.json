@@ -219,6 +219,28 @@
       "source": "app-0.5.6-alpha.3093",
       "sha": "2ae5405c49c9c9fbe5626bed2b28b3beff76a9fb",
       "version_bump": "0.5.6 -> 0.5.7"
+    },
+    {
+      "channel": "beta",
+      "proposed": "2026-12-27T07:16:46Z",
+      "version": "0.5.7-beta.1",
+      "tag": "app-0.5.7-beta.1",
+      "base_version": "0.5.7",
+      "build": "3214",
+      "source": "app-0.5.7-alpha.3214",
+      "sha": "6c6eb2cbc33c9b88866bd553b9a9a20321c4706b",
+      "version_bump": "0.5.7 -> 0.5.8"
+    },
+    {
+      "channel": "stable",
+      "proposed": "2026-12-27T08:18:52Z",
+      "version": "0.5.7",
+      "tag": "app-0.5.7",
+      "base_version": "0.5.7",
+      "build": "3214",
+      "source": "app-0.5.7-beta.1",
+      "sha": "6c6eb2cbc33c9b88866bd553b9a9a20321c4706b",
+      "soak_override": "Owner-approved 2026-12-27: promote 0.5.7 stable immediately with Apple ID sign-in fix"
     }
   ]
 }

@@ -267,6 +267,7 @@ mod tests {
                 keychain_identifier: vec![1u8; 16],
                 adi_pb: Some(b"provisioned-adi".to_vec()),
                 client_info,
+                ..Default::default()
             };
             std::fs::write(ani_dir.join(format!("state-{tag}.json")), serde_json::to_vec(&state).unwrap()).unwrap();
 
