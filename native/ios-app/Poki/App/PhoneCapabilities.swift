@@ -2,7 +2,7 @@ import Foundation
 import PokiCore
 
 enum ComputerPreparation {
-    static let enabled = true
+    static let enabled = false
 }
 
 struct PhoneCapabilities {

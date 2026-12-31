@@ -14,7 +14,7 @@ private final class PreparedLauncher: RunnerLauncher, @unchecked Sendable {
 @MainActor
 final class ComputerPreparationTests: XCTestCase {
     func testStandardSetupOnlyOffersComputerPreparation() {
-        XCTAssertTrue(ComputerPreparation.enabled)
+        XCTAssertFalse(ComputerPreparation.enabled)
         XCTAssertEqual(StartRoute.order, [.summary])
         XCTAssertFalse(ReconnectPokiIntent.isDiscoverable)
         for (name, state) in ActivityPreview.makeSamples() {
