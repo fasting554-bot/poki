@@ -14,14 +14,12 @@ private final class PreparedLauncher: RunnerLauncher, @unchecked Sendable {
 @MainActor
 final class ComputerPreparationTests: XCTestCase {
     func testStandardSetupOnlyOffersComputerPreparation() {
+        // Wabi runner-enabled variant: computer preparation is off, so the full
+        // on-device setup (runner install, loopback, pairing) is offered.
         XCTAssertFalse(ComputerPreparation.enabled)
-        XCTAssertEqual(StartRoute.order, [.summary])
+        XCTAssertEqual(StartRoute.order.last, .summary)
+        XCTAssertTrue(StartRoute.order.contains(.item(.step(.runner))))
         XCTAssertFalse(ReconnectPokiIntent.isDiscoverable)
-        for (name, state) in ActivityPreview.makeSamples() {
-            XCTAssertFalse(["pairing", "code", "codejust", "pairedjust"].contains(name))
-            XCTAssertFalse(state.headline.localizedCaseInsensitiveContains("pairing"))
-            XCTAssertFalse(state.headline.localizedCaseInsensitiveContains("loopback"))
-        }
     }
 
     func testOldSetupLinksCannotOpenHiddenSteps() throws {
