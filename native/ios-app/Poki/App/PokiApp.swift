@@ -364,6 +364,12 @@ struct RootView: View {
     }
 
     var body: some View {
+        rootHandlers
+    }
+
+    // Split into stages: as one expression this chain passes the type-checker's time limit on CI
+    // runners (the error lands mid-chain). Same modifiers, same order, no behavior change.
+    private var rootBase: some View {
         Group {
             if let message = model.signer.installMessage {
                 UpdateFinishView(message: message, needsReopen: model.signer.needsReopen)
@@ -411,6 +417,10 @@ struct RootView: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(Tint.page.ignoresSafeArea())
+    }
+
+    private var rootChrome: some View {
+        rootBase
         .modifier(LaunchLayers(curtain: $curtain, welcome: $welcome, link: $welcomeLink, firstFrame: { timestamp in
             startupLog?.frameDisplayed(at: timestamp, glassDeferred: glassDeferred)
             firstFrameDisplayed = true
@@ -453,6 +463,10 @@ struct RootView: View {
         .onChange(of: renewDue, initial: true) { _, due in if due { renewAsk = true } }
         .onChange(of: renewAsk) { _, up in if !up { scheduleWhatsNewIfDue() } }
         .task { if model.signer.handedAtLaunch { afterSetup = true } }
+    }
+
+    private var rootHandlers: some View {
+        rootChrome
         .onChange(of: scenePhase, initial: true) { _, phase in
             if phase == .active {
                 sceneHasBeenActive = true

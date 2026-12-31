@@ -753,6 +753,16 @@ struct TranscriptLayout {
     }
 }
 
+/// `Array.isTriviallyIdentical(to:)` is Swift 6.4 (SE-0494), newer than the Xcode the
+/// build pins, so until then use equality: identical buffers are always equal.
+private func identicalOrEqual(_ lhs: [ChatEntry], _ rhs: [ChatEntry]) -> Bool {
+    #if compiler(>=6.4)
+    return lhs.isTriviallyIdentical(to: rhs)
+    #else
+    return lhs == rhs
+    #endif
+}
+
 /// Caches the filtered transcript array so identical `chat.entries` buffers preserve array identity
 /// and keep `TranscriptLayoutCache.isTriviallyIdentical` hitting across unrelated view updates.
 final class ShownEntriesCache {
@@ -762,7 +772,7 @@ final class ShownEntriesCache {
     private var cached: [ChatEntry] = []
 
     func entries(from entries: [ChatEntry], revealed: UUID?) -> [ChatEntry] {
-        if hasCached, self.revealed == revealed, source.isTriviallyIdentical(to: entries) {
+        if hasCached, self.revealed == revealed, identicalOrEqual(source, entries) {
             return cached
         }
         source = entries
@@ -778,7 +788,7 @@ private final class TranscriptLayoutCache {
     private var cached = TranscriptLayout([])
 
     func layout(for entries: [ChatEntry]) -> TranscriptLayout {
-        if !self.entries.isTriviallyIdentical(to: entries) {
+        if !identicalOrEqual(self.entries, entries) {
             self.entries = entries
             cached = TranscriptLayout(entries)
         }
@@ -1682,6 +1692,12 @@ struct ComposerInputView: View {
     private var canSend: Bool { hasText || !attachments.isEmpty }
 
     var body: some View {
+        composerPresentation
+    }
+
+    // Split into stages: as one expression this chain passes the type-checker's time limit on CI
+    // runners (the error lands mid-chain). Same modifiers, same order, no behavior change.
+    private var composerBase: some View {
         VStack(alignment: .leading, spacing: 8) {
             if !attachments.isEmpty {
                 AttachmentStrip(attachments: attachments) { item in
@@ -1803,6 +1819,10 @@ struct ComposerInputView: View {
             if talking { focused = false } else { needsKey = false }
         }
         .onChange(of: running) { _, now in if now { needsKey = false } }
+    }
+
+    private var composerHandlers: some View {
+        composerBase
         .animation(.snappy, value: running)
         .animation(.snappy, value: attachments)
         .animation(.snappy, value: problem)
@@ -1850,10 +1870,14 @@ struct ComposerInputView: View {
             let generation = pickerGeneration
             Task { await addPhotos(items, generation: generation) }
         }
+    }
+
+    private var composerPresentation: some View {
         // Plus: a sheet that rises from the bottom (it was a menu that appeared at once). The library,
         // Files and the camera open over it, and it goes down once they have added something.
         // More in the sheet opens every app (AllAppsBrowserSheet) once the sheet is down: two sheets at
         // once on one view do not present.
+        composerHandlers
         .sheet(isPresented: $adding, onDismiss: {
             guard allAppsAfterAdding else { return }
             allAppsAfterAdding = false
