@@ -3186,7 +3186,7 @@ CGPoint PKWorkspaceLauncherPoint(NSDictionary<NSString *, NSArray<NSValue *> *> 
             if (frames && node != root && !disabled && enabled && (name.length || value.length) &&
                 ![type hasSuffix:@"Window"] && !CGRectIsEmpty(f))
                 [frames addObject:[NSValue valueWithCGRect:frame]];
-            if (!enabled) [xml appendString:@" enabled=\"false\""];
+            if (!enabled && !disabled) [xml appendString:@" enabled=\"false\""];
             if (PKSnapshotFlag(node, @"selected", NO)) [xml appendString:@" selected=\"true\""];
             BOOL keyboard = [node respondsToSelector:@selector(hasKeyboardFocus)] ? [node hasKeyboardFocus]
                 : [node respondsToSelector:@selector(hasFocus)] && [node hasFocus];
