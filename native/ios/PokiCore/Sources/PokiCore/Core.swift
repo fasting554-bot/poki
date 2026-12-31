@@ -71,6 +71,8 @@ public struct CoreConfig: Sendable {
     /// changed and holds still, in place of the whole fixed pause. Read at each call. On unless the
     /// host turns it off (the app's Testing Options).
     public var quickRead: @Sendable () -> Bool = { true }
+    /// Test-only timing margin for CI scheduling jitter; the production default remains unchanged.
+    var testSettleMultiplier = 1.0
     /// Device's real top safe-area geometry for Dynamic Island cutout avoidance on portrait phones.
     /// `nil` on headless hosts falls back to conservative listing geometry without blocking taps.
     public var topSafeArea: @Sendable () -> TopSafeAreaGeometry? = { nil }

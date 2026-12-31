@@ -35,7 +35,7 @@ final class SettleStillnessTests: XCTestCase {
 
     func testATapIsNotAnsweredWithAPictureOfTheScreenStillMoving() async {
         XCTAssertFalse(Self.moving.map(\.count).contains(Self.settled.count))
-        let (core, wda, _) = makeCore()
+        let (core, wda, _) = makeCore { $0.testSettleMultiplier = 1.8 }
         let tapAt = LockedBox<Date?>(nil)
         let rows = app(["General", "Privacy"]), pushed = app(["About", "Software Update"])
         wda.set("GET /source") { _ in (200, ["value": tapAt.value == nil ? rows : pushed]) }

@@ -2442,7 +2442,7 @@ final class Computer: @unchecked Sendable {
         if let lastKind, tapRead?.reading == nil, screenObservation?.reading == nil {
             cancelPreparedCapture()
             let elapsed = (tapRead == nil && screenObservation == nil) ? 0 : now() - readStarted
-            let remainingPause = (Self.settle[lastKind] ?? 0.4) - elapsed
+            let remainingPause = (Self.settle[lastKind] ?? 0.4) * config.testSettleMultiplier - elapsed
             let pause = min(remainingPause, max(0, until - now() - config.readTimeout - 0.3))
             if pause >= 0.15, config.quickRead(), let seen = seenBeforeLastChange {
                 // Any settle pause can finish as soon as the screen has changed from the state before
@@ -2939,7 +2939,7 @@ final class Computer: @unchecked Sendable {
         }
         let elements: (all: [Element], foreground: Foreground)?
         if let changed {
-            let pause = min((Self.settle[changed.kind] ?? 0.4) - (now() - changed.at), until - now() - 0.3)
+            let pause = min((Self.settle[changed.kind] ?? 0.4) * config.testSettleMultiplier - (now() - changed.at), until - now() - 0.3)
             if pause > 0.01, config.quickRead(), let before, !before.isEmpty {
                 elements = await pressSettledRead(pause: pause, before: before, screen: screen, until: min(until, now() + Self.settleWindow))
             } else {

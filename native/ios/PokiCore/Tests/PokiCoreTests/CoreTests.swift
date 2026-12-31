@@ -2640,7 +2640,7 @@ final class UnreadableTreeTests: XCTestCase {
 /// nothing, never ends an app.
 final class AccessibilityServerMissingTests: XCTestCase {
     func testAnAppOpenedWithoutAnAccessibilityServerIsOpenedAgainFreshAndRead() async {
-        let (core, wda, _) = makeCore()
+        let (core, wda, _) = makeCore { $0.toolDeadline = 8 }
         let front = LockedBox("nz.zheha.poki")
         let restarted = LockedBox(false)
         wda.set("GET /wda/activeAppInfo") { _ in (200, ["value": ["bundleId": .string(front.value), "name": ""]]) }
