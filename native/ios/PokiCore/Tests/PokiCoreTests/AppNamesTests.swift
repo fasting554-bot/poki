@@ -283,7 +283,10 @@ final class AppNamesTests: XCTestCase {
         let result = await core.call("do", ["actions": [["launch": "Clock"]]])
         let elapsed = Date().timeIntervalSince(started)
         XCTAssertGreaterThanOrEqual(elapsed, 0.85, "Unchanged launch screen should get the whole 900 ms pause (\(elapsed) s): \(result.text)")
-        XCTAssertTrue(result.text.contains("paused "), result.text)
+        // On a slow runner the tree reads themselves can consume the whole 900 ms launch window,
+        // leaving no residual pause to report; the answer then shows the re-reads made because the
+        // launched app was not in front yet. Either line proves the pause window was waited out.
+        XCTAssertTrue(result.text.contains("paused ") || result.text.contains("was not in front yet"), result.text)
     }
 
     /// Clock in front from its launch on: its screen is drawn `after` seconds later.

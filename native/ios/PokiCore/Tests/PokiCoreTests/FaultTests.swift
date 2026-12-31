@@ -874,9 +874,13 @@ final class MailTestTests: XCTestCase {
     }
 
     func testEachActionHasItsOwnTime() async {
-        let (core, wda, _) = makeCore { $0.actionCap = 0.6; $0.toolDeadline = 6; $0.readTimeout = 1 }
+        // Each sleeping fake action takes 1.3 s inside its own 2 s cap. On a loaded CI runner a
+        // 0.4 s action measured 673-748 ms end to end, over the old 0.6 s cap. Scaling sleep and
+        // cap together keeps the shared-cap failure this guards (the two sleeping actions alone
+        // would need 2.6 s of one shared cap) while leaving 0.7 s of runner overhead per action.
+        let (core, wda, _) = makeCore { $0.actionCap = 2; $0.toolDeadline = 12; $0.readTimeout = 1 }
         for key in ["POST /wda/pressButton", "POST /wda/tap", "POST /wda/dragfromtoforduration"] {
-            wda.set(key) { _ in try await Task.sleep(nanoseconds: 400_000_000); return (200, ["value": .null]) }
+            wda.set(key) { _ in try await Task.sleep(nanoseconds: 1_300_000_000); return (200, ["value": .null]) }
         }
         _ = await core.call("look", [:])
         let result = await core.call("do", ["actions": [["button": "home"], ["tap": [100, 300]], ["drag": ["from": 1, "to": 2]]]])
